@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Speaking Practice</title>
+<meta name="claude:search" content="A bilingual (English and Chinese) speaking and presentation practice tool for students. Join a class, see assigned speaking tasks, record yourself, and get a transcript with speaking speed, filler words, pauses and timing feedback. Works on phones and laptops; like a speech coach or homework tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2433;--mute:#667085;--line:#e4e7ee;--pri:#3b5bdb;--ok:#2b8a3e;--warn:#e67700;--bad:#c92a2a;--rec:#e03131}
+@media(prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b2030;--ink:#eef0f6;--mute:#9aa3b5;--line:#2a3144;--pri:#748ffc;--ok:#69db7c;--warn:#ffa94d;--bad:#ff8787;--rec:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:8px 0 2px}
+h2{font-size:1.1rem;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.label{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin-bottom:6px}
+.zh{color:var(--mute);font-size:.92em}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;border-radius:10px;cursor:pointer;min-height:44px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.link{border:none;background:none;color:var(--pri);padding:6px;min-height:0}
+select,input,textarea{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+textarea{min-height:110px}
+label{display:block;margin:10px 0 2px;font-size:.9rem}
+.task{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;cursor:pointer}
+.task:hover{border-color:var(--pri)}
+.badge{display:inline-block;font-size:.78rem;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.mute{color:var(--mute)}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.rec{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0}
+.mic{width:96px;height:96px;border-radius:50%;border:none;background:var(--pri);color:#fff;font-size:2rem;cursor:pointer}
+.mic.on{background:var(--rec);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,49,49,.5)}100%{box-shadow:0 0 0 22px rgba(224,49,49,0)}}
+.timer{font-size:2rem;font-variant-numeric:tabular-nums;font-weight:600}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;width:100%}
+.bar>i{display:block;height:100%;width:0;background:var(--pri)}
+.live{min-height:3em;color:var(--mute);font-style:italic;width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:1.6rem;line-height:1.2}
+.stat span.l{font-size:.82rem;color:var(--mute);display:block;margin-bottom:4px}
+.transcript{white-space:pre-wrap;line-height:1.7}
+mark{background:rgba(230,119,0,.25);color:inherit;border-radius:4px;padding:0 2px}
+ul.tips{padding-left:20px;margin:6px 0}ul.tips li{margin-bottom:8px}
+.hide{display:none!important}
+.note{font-size:.85rem;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.err{color:var(--bad);font-size:.9rem;min-height:1.2em}
+audio{width:100%;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+
+<!-- ===== CONSENT ===== -->
+<section id="v-consent" class="hide">
+  <h1>🎤 Speaking Practice <span class="zh">口說練習</span></h1>
+  <div class="card">
+    <h2>Before you start <span class="zh">開始之前</span></h2>
+    <p>When you practise a class task, your <b>scores and transcript</b> (the words the computer heard) are saved so your teacher can see them. <b>Your voice recording is not saved.</b></p>
+    <p class="zh">當你練習課堂任務時，你的<b>分數和逐字稿</b>（電腦聽到的文字）會被儲存，讓老師可以查看。<b>你的錄音不會被儲存。</b></p>
+    <button class="btn pri" id="consentOk" style="width:100%">I understand / 我了解</button>
+  </div>
+</section>
+
+<!-- ===== LOGIN ===== -->
+<section id="v-login" class="hide">
+  <h1>🎤 Speaking Practice <span class="zh">口說練習</span></h1>
+  <p class="sub">Log in with your student number. 用學號登入。</p>
+  <div class="card">
+    <label for="sid">Student number 學號</label>
+    <input id="sid" autocomplete="username" inputmode="text">
+    <label for="pin">PIN (4+ digits) 密碼（4位數以上）</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
+    <div id="joinWrap" class="hide">
+      <label for="joinCode">Class code from your teacher 老師給的班級代碼</label>
+      <input id="joinCode" autocapitalize="characters">
+      <div class="note">First time here? Choose your own PIN and enter your class code. 第一次使用？請自訂密碼並輸入班級代碼。</div>
+    </div>
+    <div class="err" id="loginErr"></div>
+    <div class="row"><button class="btn pri" id="loginGo">Log in / 登入</button>
+    <button class="btn link" id="loginNew">First time? 第一次使用</button></div>
+  </div>
+  <div class="row" style="justify-content:space-between"><button class="btn link" id="toTeacher">Teacher 教師</button><button class="btn link" id="guestGo">Practise without a class 自由練習</button></div>
+</section>
+
+<!-- ===== HOME ===== -->
+<section id="v-home" class="hide">
+  <div class="top"><div><h1 id="hello"></h1><div class="sub" id="className"></div></div><button class="btn link" id="logout">Log out 登出</button></div>
+  <div class="label">Your tasks 你的任務</div>
+  <div id="taskList"></div>
+  <div class="card"><h2>Free practice <span class="zh">自由練習</span></h2>
+    <div class="note">Not counted for homework (results stay on this device). 不計入作業（結果只留在此裝置）。</div>
+    <button class="btn" id="freeGo" style="margin-top:8px">Start / 開始</button></div>
+</section>
+
+<!-- ===== PRACTICE ===== -->
+<section id="v-practice" class="hide">
+  <div class="top"><button class="btn link" id="back">← Back 返回</button><span class="badge mute" id="attemptBadge"></span></div>
+  <div class="card" id="taskCard"></div>
+  <div class="card" id="freeCard" class="hide">
+    <div class="row"><select id="cat" aria-label="Topic"></select><button class="btn" id="newTopic">🔀 New topic 換題</button>
+    <select id="target" aria-label="Time"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></div>
+  </div>
+  <div class="card">
+    <div class="rec">
+      <button class="mic" id="mic" aria-label="Start recording">🎙️</button>
+      <div class="timer" id="timer">0:00</div>
+      <div class="bar"><i id="prog"></i></div>
+      <div class="live" id="live">Tap the microphone and start speaking. 點麥克風開始說話。</div>
+    </div>
+    <div class="note" id="support"></div>
+  </div>
+  <div class="card hide" id="manual">
+    <div class="label">Type or paste your talk 輸入或貼上內容</div>
+    <textarea id="manualText"></textarea>
+    <label for="manualSec">Seconds you spoke 說話秒數</label><input type="number" id="manualSec" min="5" value="60">
+    <button class="btn pri" id="manualGo" style="margin-top:8px">Get feedback 取得回饋</button>
+  </div>
+  <section class="hide" id="results">
+    <div class="card"><div class="label">Results 結果</div><div class="grid" id="stats"></div></div>
+    <div class="card"><div class="label">What to work on 改進建議</div><ul class="tips" id="tips"></ul></div>
+    <div class="card"><div class="label">Transcript 逐字稿 <span class="note">(fillers highlighted)</span></div>
+      <div class="transcript" id="transcript"></div>
+      <div class="note" style="margin-top:8px">Made by speech recognition; some words may be misheard. 由語音辨識產生，部分字詞可能聽錯。</div>
+      <audio id="audio" controls class="hide"></audio></div>
+    <div class="note" id="savedMsg" style="margin-bottom:8px"></div>
+    <div class="row"><button class="btn pri" id="again">Try again 再試一次</button><button class="btn" id="done">Done 完成</button></div>
+  </section>
+</section>
+
+<!-- ===== TEACHER ===== -->
+<section id="v-teacher" class="hide">
+  <div class="top"><h1>Teacher 教師</h1><button class="btn link" id="tBack">← Back</button></div>
+  <div class="card">
+    <label for="tcode">Teacher code 教師代碼 (your own, e.g. JON-2026)</label><input id="tcode" autocapitalize="characters">
+    <label for="tjson">Class JSON (from Class Hub, Stage 3 — or paste the sample) 班級資料</label>
+    <textarea id="tjson" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" id="tSample">Insert sample 範例</button><button class="btn pri" id="tImport">Save class 儲存班級</button></div>
+    <div class="err" id="tErr"></div>
+  </div>
+  <div class="card"><div class="label">Classes on this device</div><div id="tClasses"></div></div>
+  <div class="card"><div class="label">Student progress (this device only — Stage 2 will save to your Google Sheet)</div><div id="tProg"></div></div>
+</section>
+
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+
+/* ================= Storage (Stage 1: this device only) ================= */
+const K={consent:"sp_consent",users:"sp_users",classes:"sp_classes",att:"sp_attempts",sess:"sp_session"};
+const get=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let mem={}; // fallback if storage blocked
+const sget=(k,d)=>{const v=get(k,undefined);return v!==undefined?v:(mem[k]!==undefined?mem[k]:d)};
+const sset=(k,v)=>{if(!set(k,v))mem[k]=v};
+
+/* Built-in demo class so it can be tried (GUESS: sample tasks; real ones come from Class Hub) */
+const SAMPLE={
+ code:"DEMO",teacher:"DEMO-TEACHER",name:"Demo class 示範班",
+ tasks:[
+  {id:"t1",titleEn:"Self-introduction",titleZh:"自我介紹",
+   promptEn:"Introduce yourself: your name, department, and why you chose your major.",promptZh:"介紹自己：姓名、系所，以及選擇這個科系的原因。",
+   format:"Short talk",structure:["Greeting & name","Department & reason","Future goal","Closing"],
+   topics:[],timing:60,minAttempts:2,
+   tips:[["Smile and speak slowly in the first sentence.","第一句話請微笑並放慢速度。"]]},
+  {id:"t2",titleEn:"Explain a device",titleZh:"說明一個裝置",
+   promptEn:"Explain how a device you use every day works (for example a phone charger or a microwave).",promptZh:"說明你每天使用的一個裝置如何運作（例如充電器或微波爐）。",
+   format:"Explanation",structure:["What it is","Main parts","How it works","Why it matters"],
+   topics:["phone charger","microwave oven","LED light","earphones"],timing:120,minAttempts:2,
+   tips:[["Use sequence words: first, then, finally.","使用順序詞：first, then, finally。"]]}
+ ]};
+const FREE={
+ "Introduce yourself 自我介紹":[["Describe your dream job.","What would you do every day?"],["Describe a typical day as a student.","Use: first, then, after that, finally."]],
+ "Engineering 工程":[["Explain how a smartphone works to a ten-year-old.","Keep it simple. Use one example."],["Explain the difference between AC and DC.","Give an everyday example of each."],["Present a new product idea that solves a problem.","Problem → solution → how it works → benefit."]],
+ "Business 商業":[["Pitch a start-up idea in one minute.","Problem, product, customer, why now."],["Should companies allow working from home?","Two reasons and one example."],["Sales rose 10% this quarter. What happened?","Result, reasons, next steps."]]
+};
+
+const classes=()=>[SAMPLE].concat(sget(K.classes,[]));
+const findClass=code=>classes().find(c=>c.code.toUpperCase()===String(code||"").trim().toUpperCase());
+async function hash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sp:"+s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "p:"+btoa(unescape(encodeURIComponent(s)))}}
+
+/* ================= Views ================= */
+const VIEWS=["consent","login","home","practice","teacher"];
+function show(v){VIEWS.forEach(x=>$("v-"+x).classList.toggle("hide",x!==v));window.scrollTo(0,0)}
+
+let user=null,cls=null,task=null,freeMode=false;
+
+function boot(){
+  if(!sget(K.consent,false)){show("consent");return}
+  const s=sget(K.sess,null);
+  if(s&&s.sid){const u=sget(K.users,{})[s.sid];if(u){user=s.sid;cls=findClass(u.classCode);renderHome();return}}
+  show("login");
+}
+$("consentOk").onclick=()=>{sset(K.consent,Date.now());boot()};
+
+/* ================= Login ================= */
+let isNew=false;
+$("loginNew").onclick=()=>{isNew=!isNew;$("joinWrap").classList.toggle("hide",!isNew);$("loginNew").textContent=isNew?"I already have an account 我已有帳號":"First time? 第一次使用"};
+$("loginGo").onclick=async()=>{
+  const sid=$("sid").value.trim().toUpperCase(),pin=$("pin").value;
+  const err=m=>{$("loginErr").textContent=m};
+  if(!sid)return err("Enter your student number. 請輸入學號。");
+  if(!/^\d{4,}$/.test(pin))return err("PIN must be 4 or more digits. 密碼需4位數字以上。");
+  const users=sget(K.users,{}),h=await hash(sid+":"+pin);
+  if(isNew||!users[sid]){
+    if(users[sid]&&users[sid].h!==h)return err("This student number already exists. Use your PIN. 此學號已存在，請輸入密碼。");
+    const c=findClass($("joinCode").value);
+    if(!users[sid]){
+      if(!c)return err("Class code not found. Ask your teacher (try DEMO). 找不到班級代碼，請問老師（可試 DEMO）。");
+      users[sid]={h,classCode:c.code,created:Date.now()};sset(K.users,users);
+    }
+  }else if(users[sid].h!==h)return err("Wrong PIN. 密碼錯誤。");
+  err("");user=sid;cls=findClass(users[sid].classCode);sset(K.sess,{sid});renderHome();
+};
+$("guestGo").onclick=()=>{user=null;cls=null;startFree()};
+$("logout").onclick=()=>{sset(K.sess,null);user=null;cls=null;isNew=false;$("joinWrap").classList.add("hide");$("pin").value="";$("loginNew").textContent="First time? 第一次使用";show("login")};
+$("toTeacher").onclick=()=>{renderTeacher();show("teacher")};
+
+/* ================= Home & tasks ================= */
+const myAttempts=()=>sget(K.att,[]).filter(a=>a.sid===user);
+function renderHome(){
+  $("hello").textContent="Hi, "+user;
+  $("className").textContent=cls?cls.name:"(class not found on this device 此裝置找不到班級)";
+  const att=myAttempts(),list=$("taskList");list.innerHTML="";
+  if(!cls||!cls.tasks.length)list.innerHTML="<div class='note'>No tasks yet. 目前沒有任務。</div>";
+  else cls.tasks.forEach(t=>{
+    const n=att.filter(a=>a.task===t.id).length,need=t.minAttempts||2,okk=n>=need;
+    const d=document.createElement("div");d.className="task";
+    d.innerHTML=`<div class="top"><b>${esc(t.titleEn)} <span class="zh">${esc(t.titleZh)}</span></b><span class="badge ${okk?"ok":n?"warn":"mute"}">${n}/${need} ${okk?"✓":""}</span></div>
+      <div class="note">${esc(t.promptEn)}</div><div class="note">${fmt(t.timing||120)} · ${esc(t.format||"")}</div>`;
+    d.onclick=()=>startTask(t);list.appendChild(d);
+  });
+  show("home");
+}
+$("freeGo").onclick=()=>startFree();
+
+/* ================= Practice setup ================= */
+let curFree=null;
+function pickFree(){
+  const pool=$("cat").value==="*"?[].concat(...Object.values(FREE)):FREE[$("cat").value];
+  let t;do{t=pool[Math.floor(Math.random()*pool.length)]}while(pool.length>1&&curFree&&t[0]===curFree[0]);
+  curFree=t;$("taskCard").innerHTML=`<div class="label">Your topic 題目</div><h2>${esc(t[0])}</h2><div class="note">${esc(t[1])}</div>`;
+}
+(function(){const c=$("cat");const a=document.createElement("option");a.value="*";a.textContent="Any topic 任意";c.appendChild(a);Object.keys(FREE).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;c.appendChild(o)})})();
+$("cat").onchange=pickFree;$("newTopic").onclick=()=>{pickFree();resetRec()};
+$("target").onchange=()=>updateTimer();
+
+function startFree(){
+  freeMode=true;task=null;$("freeCard").classList.remove("hide");$("attemptBadge").textContent="Free practice 自由練習";
+  pickFree();resetRec();show("practice");
+}
+function startTask(t){
+  freeMode=false;task=t;$("freeCard").classList.add("hide");
+  const n=myAttempts().filter(a=>a.task===t.id).length;
+  $("attemptBadge").textContent="Attempt 第 "+(n+1)+" 次 · need 需 "+(t.minAttempts||2);
+  const topics=(t.topics&&t.topics.length)?`<div class="note"><b>Topic ideas 主題：</b> ${t.topics.map(esc).join(" · ")}</div>`:"";
+  const st=(t.structure&&t.structure.length)?`<div class="note"><b>Structure 架構：</b> ${t.structure.map(esc).join(" → ")}</div>`:"";
+  $("taskCard").innerHTML=`<div class="label">Task 任務 · ${esc(t.format||"")}</div><h2>${esc(t.titleEn)} <span class="zh">${esc(t.titleZh)}</span></h2>
+   <div>${esc(t.promptEn)}</div><div class="zh">${esc(t.promptZh)}</div>${st}${topics}<div class="note"><b>Time 時間：</b> ${fmt(t.timing||120)}</div>`;
+  resetRec();show("practice");
+}
+$("back").onclick=()=>{resetRec();user?renderHome():show("login")};
+$("done").onclick=$("back").onclick;
+$("again").onclick=()=>{if(task)startTask(task);else{resetRec();window.scrollTo(0,0)}};
+const targetSec=()=>task?(task.timing||120):+$("target").value;
+
+/* ================= Recording ================= */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let state="idle",recog=null,media=null,chunks=[],stream=null,tick=null,t0=0,elapsed=0,audioUrl=null;
+let finalText="",interim="",lastAt=0,pauses=0,wantStop=false;
+if(!SR){$("support").textContent="This browser can't make a transcript. Use Chrome (Android/laptop) or Safari (iPhone), or type your talk below. 此瀏覽器無法產生逐字稿，請改用 Chrome 或 Safari，或在下方輸入內容。";$("manual").classList.remove("hide")}
+else $("support").textContent="Allow the microphone, and speak clearly in a quiet place. 請允許使用麥克風，並在安靜的地方清楚說話。";
+function updateTimer(){$("timer").textContent=fmt(elapsed);$("prog").style.width=Math.min(100,elapsed/targetSec()*100)+"%"}
+function resetRec(){
+  if(state==="rec"){wantStop=true;try{recog&&recog.stop()}catch(_){}clearInterval(tick);try{media&&media.state!=="inactive"&&media.stop()}catch(_){}if(stream)stream.getTracks().forEach(t=>t.stop())}
+  state="idle";elapsed=0;updateTimer();$("mic").classList.remove("on");$("mic").textContent="🎙️";
+  $("live").textContent="Tap the microphone and start speaking. 點麥克風開始說話。";
+  $("audio").classList.add("hide");$("results").classList.add("hide");
+}
+$("mic").onclick=()=>state==="rec"?stop():start();
+async function start(){
+  resetRec();finalText="";interim="";pauses=0;chunks=[];wantStop=false;media=null;stream=null;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(window.MediaRecorder){media=new MediaRecorder(stream);media.ondataavailable=e=>e.data.size&&chunks.push(e.data);media.start()}}
+  catch(e){if(!SR){$("live").textContent="Microphone not available. Type your talk below. 無法使用麥克風，請在下方輸入。";$("manual").classList.remove("hide");return}}
+  if(SR){
+    recog=new SR();recog.lang="en-US";recog.continuous=true;recog.interimResults=true;
+    recog.onresult=e=>{const now=performance.now();if(lastAt&&now-lastAt>2500)pauses++;lastAt=now;interim="";
+      for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finalText+=r[0].transcript+" ";else interim+=r[0].transcript}
+      $("live").textContent=(finalText+interim).slice(-160)};
+    recog.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){wantStop=true;$("live").textContent="Microphone blocked. Allow it in browser settings, or type below. 麥克風被封鎖，請到瀏覽器設定允許，或在下方輸入。";$("manual").classList.remove("hide")}};
+    recog.onend=()=>{if(state==="rec"&&!wantStop){try{recog.start()}catch(_){}}};
+    try{recog.start()}catch(_){}
+  }
+  state="rec";t0=performance.now();lastAt=0;
+  $("mic").classList.add("on");$("mic").textContent="⏹️";$("live").textContent="Listening… 聆聽中…";
+  tick=setInterval(()=>{elapsed=(performance.now()-t0)/1000;updateTimer()},250);
+}
+function stop(){
+  if(state!=="rec")return;wantStop=true;state="done";clearInterval(tick);elapsed=(performance.now()-t0)/1000;updateTimer();
+  $("mic").classList.remove("on");$("mic").textContent="🎙️";try{recog&&recog.stop()}catch(_){}
+  const fin=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());
+    if(media&&chunks.length){if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(new Blob(chunks,{type:media.mimeType||"audio/webm"}));$("audio").src=audioUrl;$("audio").classList.remove("hide")}
+    $("live").textContent="Done! 完成！";analyze((finalText+interim).trim(),elapsed)};
+  if(media&&media.state!=="inactive"){media.onstop=()=>setTimeout(fin,300);media.stop()}else setTimeout(fin,500);
+}
+$("manualGo").onclick=()=>{const t=$("manualText").value.trim(),s=+$("manualSec").value;if(!t||!(s>0))return;elapsed=s;updateTimer();$("audio").classList.add("hide");analyze(t,s)};
+
+/* ================= Analysis (no AI; all in the browser) ================= */
+const HARD=["um","uh","er","erm","ah","hmm","you know","i mean","sort of","kind of"];
+const SOFTRE=/(^|[,.]\s*)(like|well|basically|actually|you see|so yeah)\b/gi;
+function fillers(text){
+  const lower=" "+text.toLowerCase().replace(/[^a-z'\s]/g," ").replace(/\s+/g," ")+" ";const found={};let total=0;
+  HARD.forEach(f=>{const m=lower.match(new RegExp("(?<=\\s)"+f.replace(/ /g,"\\s+")+"(?=\\s)","g"));if(m){found[f]=m.length;total+=m.length}});
+  let m;SOFTRE.lastIndex=0;while((m=SOFTRE.exec(text))){const k=m[2].toLowerCase();found[k]=(found[k]||0)+1;total++}
+  return{found,total};
+}
+function highlight(text){
+  let o=esc(text);
+  o=o.replace(new RegExp("\\b("+HARD.map(f=>f.replace(/ /g,"\\s+")).join("|")+")\\b","gi"),"<mark>$1</mark>");
+  return o.replace(/(^|[,.]\s*)(like|well|basically|actually|you see|so yeah)\b/gi,"$1<mark>$2</mark>");
+}
+const lv=(v,g,o)=>v<=g?"ok":v<=o?"warn":"bad";
+function analyze(text,sec){
+  const words=text.toLowerCase().match(/[a-z']+/g)||[],n=words.length,target=targetSec();
+  const wpm=sec>0?Math.round(n/(sec/60)):0,{found,total}=fillers(text);
+  let rep=0;for(let i=1;i<words.length;i++)if(words[i]===words[i-1]&&words[i].length<=6)rep++;
+  const per100=n?Math.round(total/n*1000)/10:0,uniq=n?Math.round(new Set(words).size/n*100):0,ratio=sec/target;
+  const pc=(wpm>=110&&wpm<=160)?"ok":(wpm>=90&&wpm<=180)?"warn":"bad";
+  const pt=wpm<90?"Too slow 太慢":wpm<110?"A bit slow 稍慢":wpm<=160?"Good 很好":wpm<=180?"A bit fast 稍快":"Too fast 太快";
+  const fc=lv(per100,2,5),tc=(ratio>=.85&&ratio<=1.15)?"ok":(ratio>=.6&&ratio<=1.4)?"warn":"bad";
+  const tt=ratio<.85?"Under time 時間不足":ratio>1.15?"Over time 超時":"On time 準時";
+  const st=[{v:wpm,l:"Words per minute 每分鐘字數 (110–160)",t:pt,c:pc},
+   {v:total,l:"Filler words 贅詞 ("+per100+"/100)",t:total===0?"Great 很棒":fc==="ok"?"Low 少":fc==="warn"?"Some 有些":"Many 太多",c:fc},
+   {v:fmt(sec),l:"Time 時間 (target "+fmt(target)+")",t:tt,c:tc},
+   {v:n,l:"Words 字數",t:uniq+"% different 不重複",c:uniq>=50?"ok":"warn"}];
+  if(SR)st.push({v:pauses,l:"Long pauses 長停頓 (>2.5s)",t:pauses<=2?"Fine 正常":pauses<=5?"A few 幾次":"Many 太多",c:pauses<=2?"ok":pauses<=5?"warn":"bad"});
+  st.push({v:rep,l:"Repeated words 重複字",t:rep<=1?"Fine 正常":rep<=4?"Some 有些":"Many 太多",c:rep<=1?"ok":rep<=4?"warn":"bad"});
+  $("stats").innerHTML=st.map(s=>`<div class="stat"><span class="l">${esc(s.l)}</span><b>${esc(s.v)}</b><span class="badge ${s.c}">${esc(s.t)}</span></div>`).join("");
+  const tips=[];
+  if(n<10)tips.push(["We heard very few words. Check your microphone and speak a little louder.","聽到的字很少，請檢查麥克風並稍微大聲一點。"]);
+  else{
+    if(wpm>180)tips.push(["Very fast. Pause after each key idea and breathe.","說得太快了。每個重點後停一下、換氣。"]);
+    else if(wpm>160)tips.push(["A little fast. Slow down on numbers and technical terms.","稍快。數字和專業術語請放慢。"]);
+    else if(wpm<90)tips.push(["Slow. Prepare 3 key points first so you keep going.","偏慢。先準備三個重點，說起來會更流暢。"]);
+    else if(wpm<110)tips.push(["A little slow. Link ideas with: first, next, because, so.","稍慢。用 first, next, because, so 連接想法。"]);
+    else tips.push(["Your speed is good for a presentation.","你的速度很適合做簡報。"]);
+    if(total>0){const top=Object.entries(found).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`“${k}” ×${v}`).join(", ");
+      tips.push([`Filler words: ${top}. Use a silent pause instead; it sounds confident.`,`贅詞：${top}。用安靜的停頓取代，聽起來更有自信。`])}
+    else tips.push(["No filler words. Excellent!","沒有贅詞，太棒了！"]);
+    if(ratio<.85)tips.push(["Under the target time. Add an example or detail to each point.","未達目標時間。每個重點加一個例子或細節。"]);
+    if(ratio>1.15)tips.push(["Over time. Cut the least important point.","超過時間。刪掉最不重要的重點。"]);
+    if(pauses>5)tips.push(["Many long pauses. Practise again out loud or use keyword notes.","長停頓很多。再大聲練習一次，或寫關鍵字提示。"]);
+    if(rep>4)tips.push(["You repeat words (e.g. “the the”). Slow down slightly.","常重複字詞（如 the the）。稍微放慢速度。"]);
+    if(uniq<40&&n>60)tips.push(["Use different words for the same idea (increase / rise / grow).","同一個意思試著用不同的字（increase / rise / grow）。"]);
+    if(task&&task.tips)task.tips.forEach(t=>tips.push(t));
+  }
+  $("tips").innerHTML=tips.map(t=>`<li>${esc(t[0])}<div class="zh">${esc(t[1])}</div></li>`).join("");
+  $("transcript").innerHTML=text?highlight(text):"<span class='note'>(No transcript.)</span>";
+  // save (scores + transcript only, never audio)
+  let msg="";
+  if(user&&!freeMode&&n>=10){
+    const a=sget(K.att,[]);a.push({sid:user,cls:cls&&cls.code,task:task.id,at:Date.now(),wpm,fillers:total,sec:Math.round(sec),words:n,pauses,rep,transcript:text});
+    sset(K.att,a);const c=a.filter(x=>x.sid===user&&x.task===task.id).length,need=task.minAttempts||2;
+    msg=c>=need?`✓ Saved. Attempts: ${c}/${need} — task complete! 已儲存，任務完成！`:`Saved. Attempts: ${c}/${need}. 已儲存。`;
+  }else if(n<10)msg="Not saved (too short). 未儲存（太短）。";
+  else msg="Free practice is not sent to your teacher. 自由練習不會傳給老師。";
+  $("savedMsg").textContent=msg;
+  $("results").classList.remove("hide");setTimeout(()=>$("results").scrollIntoView({behavior:"smooth"}),100);
+}
+
+/* ================= Teacher (Stage 1 stub) ================= */
+$("tBack").onclick=()=>boot();
+$("tSample").onclick=()=>{$("tjson").value=JSON.stringify({code:"ESP101",teacher:"JON-2026",name:"ESP Electronics 電子英文",tasks:SAMPLE.tasks},null,1);$("tcode").value="JON-2026"};
+$("tImport").onclick=()=>{
+  const e=m=>{$("tErr").textContent=m};
+  try{
+    const c=JSON.parse($("tjson").value),tc=$("tcode").value.trim().toUpperCase();
+    if(!tc)return e("Enter your teacher code.");
+    if(!c.code||!Array.isArray(c.tasks))return e("JSON needs 'code' and 'tasks'.");
+    c.code=String(c.code).toUpperCase();c.teacher=tc;
+    const list=sget(K.classes,[]).filter(x=>x.code!==c.code);list.push(c);sset(K.classes,list);e("Saved. Class code: "+c.code);renderTeacher();
+  }catch(x){e("Could not read the JSON: "+x.message)}
+};
+function renderTeacher(){
+  const cl=sget(K.classes,[]);
+  $("tClasses").innerHTML=cl.length?cl.map(c=>`<div><b>${esc(c.code)}</b> — ${esc(c.name)} <span class="note">(teacher ${esc(c.teacher)}, ${c.tasks.length} tasks)</span></div>`).join(""):"<div class='note'>None yet. (Demo class code: DEMO)</div>";
+  const att=sget(K.att,[]);
+  $("tProg").innerHTML=att.length?"<table><tr><th>Student</th><th>Task</th><th>WPM</th><th>Fill.</th><th>Time</th></tr>"+att.slice(-40).reverse().map(a=>`<tr><td>${esc(a.sid)}</td><td>${esc(a.task)}</td><td>${a.wpm}</td><td>${a.fillers}</td><td>${fmt(a.sec)}</td></tr>`).join("")+"</table>":"<div class='note'>No attempts yet.</div>";
+}
+boot();
+})();
+</script>
+</body>
+</html>
