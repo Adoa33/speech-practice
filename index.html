@@ -91,9 +91,20 @@ audio{width:100%;margin-top:8px}
   <div class="top"><div><h1 id="hello"></h1><div class="sub" id="className"></div></div><button class="btn link" id="logout">Log out 登出</button></div>
   <div class="label">Your tasks 你的任務</div>
   <div id="taskList"></div>
+  <div class="note" id="syncMsg" style="margin-bottom:10px"></div>
+  <div class="card"><h2>My progress <span class="zh">我的進度</span></h2>
+    <div class="note">See all your attempts and how you are improving. 查看所有練習紀錄與進步情形。</div>
+    <button class="btn" id="progGo" style="margin-top:8px">Open / 開啟</button></div>
   <div class="card"><h2>Free practice <span class="zh">自由練習</span></h2>
     <div class="note">Not counted for homework (results stay on this device). 不計入作業（結果只留在此裝置）。</div>
     <button class="btn" id="freeGo" style="margin-top:8px">Start / 開始</button></div>
+</section>
+
+<!-- ===== MY PROGRESS ===== -->
+<section id="v-progress" class="hide">
+  <div class="top"><button class="btn link" id="progBack">← Back 返回</button></div>
+  <h1>My progress <span class="zh">我的進度</span></h1>
+  <div id="progBody"></div>
 </section>
 
 <!-- ===== PRACTICE ===== -->
@@ -112,7 +123,7 @@ audio{width:100%;margin-top:8px}
       <div class="live" id="live">Tap the microphone and start speaking. 點麥克風開始說話。</div>
     </div>
     <div class="note" id="support"></div>
-    <div class="note" id="dbg" style="font-family:monospace;word-break:break-all"></div>
+    <div class="note hide" id="dbg" style="font-family:monospace;word-break:break-all"></div>
   </div>
   <div class="card hide" id="manual">
     <div class="label">Type or paste your talk 輸入或貼上內容</div>
@@ -136,14 +147,28 @@ audio{width:100%;margin-top:8px}
 <section id="v-teacher" class="hide">
   <div class="top"><h1>Teacher 教師</h1><button class="btn link" id="tBack">← Back</button></div>
   <div class="card">
-    <label for="tcode">Teacher code 教師代碼 (your own, e.g. JON-2026)</label><input id="tcode" autocapitalize="characters">
+    <div class="label">1 · Connect your Google Sheet 連接你的試算表</div>
+    <label for="tcode">Teacher code 教師代碼 (the one you typed in the Apps Script)</label><input id="tcode" autocapitalize="characters" autocomplete="off">
+    <label for="turl">Web app address 網頁應用程式網址 (https://script.google.com/…/exec)</label><input id="turl" autocomplete="off" spellcheck="false">
+    <div class="row" style="margin-top:8px"><button class="btn pri" id="tConnect">Save &amp; test 儲存並測試</button><a class="btn hide" id="tSheet" target="_blank" rel="noopener" style="text-decoration:none">Open my Sheet 開啟試算表</a></div>
+    <div class="err" id="tConnMsg"></div>
+  </div>
+  <div class="card">
+    <div class="label">2 · Add a class 新增班級</div>
     <label for="tjson">Class JSON (from Class Hub, Stage 3 — or paste the sample) 班級資料</label>
     <textarea id="tjson" spellcheck="false"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="tSample">Insert sample 範例</button><button class="btn pri" id="tImport">Save class 儲存班級</button></div>
     <div class="err" id="tErr"></div>
   </div>
-  <div class="card"><div class="label">Classes on this device</div><div id="tClasses"></div></div>
-  <div class="card"><div class="label">Student progress (this device only — Stage 2 will save to your Google Sheet)</div><div id="tProg"></div></div>
+  <div class="card"><div class="label">Your classes 你的班級 — send each class's link to students 把連結傳給學生</div><div id="tClasses"></div></div>
+  <div class="card">
+    <div class="label">3 · Student results 學生結果</div>
+    <div class="row"><button class="btn pri" id="tLoad">Load results 載入結果</button><select id="tFilter" class="hide" aria-label="Class" style="width:auto"></select></div>
+    <div class="err" id="tResMsg"></div>
+    <div id="tProg"></div>
+    <div class="note" style="margin-top:8px">Full transcripts are in your Google Sheet (tab “Attempts”). 完整逐字稿在你的試算表「Attempts」分頁。</div>
+  </div>
+  <div class="card"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="tDebug" style="width:auto;min-height:0"> Show speech debug line (for troubleshooting) 顯示除錯資訊</label></div>
 </section>
 
 </main>
@@ -154,8 +179,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
 
-/* ================= Storage (Stage 1: this device only) ================= */
-const K={consent:"sp_consent",users:"sp_users",classes:"sp_classes",att:"sp_attempts",sess:"sp_session"};
+/* ================= Storage (this device) ================= */
+const K={consent:"sp_consent",users:"sp_users",classes:"sp_classes",att:"sp_attempts",sess:"sp_session",remote:"sp_remote",rcls:"sp_rclasses",queue:"sp_queue",teacher:"sp_teacher",debug:"sp_debug"};
 const get=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 let mem={}; // fallback if storage blocked
@@ -183,18 +208,62 @@ const FREE={
  "Business 商業":[["Pitch a start-up idea in one minute.","Problem, product, customer, why now."],["Should companies allow working from home?","Two reasons and one example."],["Sales rose 10% this quarter. What happened?","Result, reasons, next steps."]]
 };
 
-const classes=()=>[SAMPLE].concat(sget(K.classes,[]));
+/* Classes: the demo class, classes saved on this device (teacher), and classes fetched from a teacher's Google Sheet (students). */
+const classes=()=>[SAMPLE].concat(sget(K.classes,[]),Object.values(sget(K.rcls,{})));
 const findClass=code=>classes().find(c=>c.code.toUpperCase()===String(code||"").trim().toUpperCase());
 async function hash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sp:"+s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "p:"+btoa(unescape(encodeURIComponent(s)))}}
 
+/* ================= Teacher's Google Sheet (Apps Script web app) ================= */
+const URL_OK=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+const urlFor=code=>sget(K.remote,{})[String(code||"").toUpperCase()]||"";
+const setRemote=(code,url)=>{const r=sget(K.remote,{});r[String(code).toUpperCase()]=url;sset(K.remote,r)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+/* One POST per call. No custom headers, so the browser needs no CORS preflight. Never throws. */
+async function api(url,body){
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),25000);
+  try{const r=await fetch(url,{method:"POST",body:JSON.stringify(body),signal:ctl.signal});
+    const j=await r.json();return j&&typeof j==="object"?j:{ok:false,error:"network"}}
+  catch(e){return{ok:false,error:"network"}}
+  finally{clearTimeout(to)}
+}
+const ERR={
+  network:"Can't reach the server. Check your internet and try again. 無法連線，請檢查網路後再試。",
+  nouser:"Student number not found. Tap “First time?” and enter your class code. 找不到此學號，請按「第一次使用」並輸入班級代碼。",
+  badpin:"Wrong PIN. 密碼錯誤。",
+  exists:"This student number already has a PIN. Use that PIN, or ask your teacher to reset it. 此學號已設定密碼，請輸入原密碼，或請老師重設。",
+  noclass:"Class code not found. Open the link from your teacher again. 找不到班級代碼，請重新開啟老師給的連結。",
+  locked:"Too many tries. Wait 10 minutes and try again. 嘗試次數過多，請等 10 分鐘後再試。",
+  badcode:"Wrong teacher code. 教師代碼錯誤。",
+  setcode:"Your Apps Script still has the code CHANGE-ME. Change TEACHER_CODE there first. 請先在 Apps Script 內修改 TEACHER_CODE。",
+  busy:"The server is busy. Try again in a moment. 伺服器忙碌，請稍後再試。",
+  server:"The Google Sheet script reported a problem. Check it was deployed as described. 試算表程式發生問題，請確認部署步驟。",
+  bad:"Something was not accepted. 資料不被接受。",toobig:"Class data is too big. 班級資料太大。"
+};
+const errMsg=r=>ERR[r&&r.error]||ERR.server;
+
 /* ================= Views ================= */
-const VIEWS=["consent","login","home","practice","teacher"];
+const VIEWS=["consent","login","home","practice","teacher","progress"];
 function show(v){VIEWS.forEach(x=>$("v-"+x).classList.toggle("hide",x!==v));window.scrollTo(0,0)}
 
 let user=null,cls=null,task=null,freeMode=false;
 
+/* A teacher's class link looks like  …/#c=CLASSCODE&u=<their web app address> */
+let pendingJoin=null;
+(function(){try{const p=new URLSearchParams(location.hash.slice(1)),c=(p.get("c")||"").trim().toUpperCase(),u=p.get("u")||"";
+  if(c&&URL_OK.test(u))pendingJoin={c,u};
+  if(location.hash)history.replaceState(null,"",location.pathname+location.search)}catch(e){}})();
+async function applyJoin(j){
+  setRemote(j.c,j.u);
+  isNew=true;$("joinWrap").classList.remove("hide");$("loginNew").textContent="I already have an account 我已有帳號";
+  $("joinCode").value=j.c;show("login");
+  const r=await api(j.u,{a:"getClass",code:j.c});
+  if(r.ok){const m=sget(K.rcls,{});m[j.c]=r.class;sset(K.rcls,m)}
+  else $("loginErr").textContent="Could not load the class yet; you can still try logging in. 暫時無法載入班級，仍可嘗試登入。";
+}
 function boot(){
   if(!sget(K.consent,false)){show("consent");return}
+  if(pendingJoin){const j=pendingJoin;pendingJoin=null;sset(K.sess,null);user=null;cls=null;show("login");applyJoin(j);return}
+  flush();
   const s=sget(K.sess,null);
   if(s&&s.sid){const u=sget(K.users,{})[s.sid];if(u){user=s.sid;cls=findClass(u.classCode);renderHome();return}}
   show("login");
@@ -210,11 +279,27 @@ $("loginGo").onclick=async()=>{
   if(!sid)return err("Enter your student number. 請輸入學號。");
   if(!/^\d{4,}$/.test(pin))return err("PIN must be 4 or more digits. 密碼需4位數字以上。");
   const users=sget(K.users,{}),h=await hash(sid+":"+pin);
+  let code=$("joinCode").value.trim().toUpperCase();
+  if(!code&&users[sid])code=users[sid].classCode;
+  const url=urlFor(code);
+  if(url){ /* class stored in the teacher's Google Sheet */
+    if(isNew&&!code)return err("Enter your class code. 請輸入班級代碼。");
+    $("loginGo").disabled=true;err("Checking… 確認中…");
+    const r=await api(url,{a:"auth",sid,h,code,create:isNew});
+    $("loginGo").disabled=false;
+    if(!r.ok)return err(r.error==="badpin"&&!isNew?ERR.badpin:errMsg(r));
+    const cc=String(r.classCode||code).toUpperCase();setRemote(cc,url);
+    if(r.class){const m=sget(K.rcls,{});m[cc]=r.class;sset(K.rcls,m)}
+    users[sid]={h,classCode:cc,remote:true,created:(users[sid]&&users[sid].created)||Date.now()};sset(K.users,users);
+    mergeAttempts(sid,cc,r.attempts);
+    err("");user=sid;cls=findClass(cc);sset(K.sess,{sid});$("joinCode").value="";renderHome();return;
+  }
+  if(code&&!findClass(code)&&!users[sid])return err(ERR.noclass);
   if(isNew||!users[sid]){
     if(users[sid]&&users[sid].h!==h)return err("This student number already exists. Use your PIN. 此學號已存在，請輸入密碼。");
-    const c=findClass($("joinCode").value);
+    const c=findClass(code);
     if(!users[sid]){
-      if(!c)return err("Class code not found. Ask your teacher (try DEMO). 找不到班級代碼，請問老師（可試 DEMO）。");
+      if(!c)return err("Class code not found. Open the link from your teacher (or try DEMO). 找不到班級代碼，請開啟老師給的連結（或試 DEMO）。");
       users[sid]={h,classCode:c.code,created:Date.now()};sset(K.users,users);
     }
   }else if(users[sid].h!==h)return err("Wrong PIN. 密碼錯誤。");
@@ -226,7 +311,13 @@ $("toTeacher").onclick=()=>{renderTeacher();show("teacher")};
 
 /* ================= Home & tasks ================= */
 const myAttempts=()=>sget(K.att,[]).filter(a=>a.sid===user);
-function renderHome(){
+function mergeAttempts(sid,code,list){
+  if(!Array.isArray(list))return false;
+  const all=sget(K.att,[]),have=new Set(all.map(a=>a.id));let add=0;
+  list.forEach(a=>{if(a&&a.id&&!have.has(a.id)){all.push(Object.assign({},a,{sid,cls:code}));add++}});
+  if(add)sset(K.att,all);return add>0;
+}
+function drawHome(){
   $("hello").textContent="Hi, "+user;
   $("className").textContent=cls?cls.name:"(class not found on this device 此裝置找不到班級)";
   const att=myAttempts(),list=$("taskList");list.innerHTML="";
@@ -238,7 +329,73 @@ function renderHome(){
       <div class="note">${esc(t.promptEn)}</div><div class="note">${fmt(t.timing||120)} · ${esc(t.format||"")}</div>`;
     d.onclick=()=>startTask(t);list.appendChild(d);
   });
-  show("home");
+  showSync();
+}
+function renderHome(){drawHome();show("home");sync().then(ch=>{if(ch&&user&&!$("v-home").classList.contains("hide"))drawHome()})}
+
+/* ---- sending results to the teacher's Sheet (waits on the phone if offline) ---- */
+const queue=()=>sget(K.queue,[]);
+const isRemoteUser=sid=>{const u=sget(K.users,{})[sid];return !!(u&&u.remote)};
+function showSync(){
+  const el=$("syncMsg");if(!el)return;
+  if(!user||!isRemoteUser(user)){el.textContent="";return}
+  const n=queue().filter(q=>q.sid===user).length;
+  el.textContent=n?`⏳ ${n} result(s) waiting to be sent to your teacher (will send when online). 有 ${n} 筆結果等待傳給老師（連上網路後自動傳送）。`:"✓ All results sent to your teacher. 結果都已傳給老師。";
+}
+let flushP=null;
+function flush(){if(flushP)return flushP.then(()=>flush());flushP=doFlush().then(()=>{flushP=null});return flushP}
+async function doFlush(){
+  try{
+    let q=queue();
+    while(q.length){
+      const it=q[0],u=sget(K.users,{})[it.sid];
+      if(!u||urlFor(it.code)===""){q.shift();sset(K.queue,q);continue}
+      const r=await api(urlFor(it.code),{a:"submit",sid:it.sid,h:u.h,code:it.code,att:it.att});
+      if(r.ok){q=queue().filter(x=>x.att.id!==it.att.id);sset(K.queue,q);continue}
+      if(["network","busy","server"].includes(r.error)||!r.error)break;
+      if(r.error==="badauth"||r.error==="locked")break; /* keep it; retry after the student logs in again */
+      q=queue().filter(x=>x.att.id!==it.att.id);sset(K.queue,q); /* permanently rejected: drop it */
+    }
+  }catch(e){}
+  showSync();
+}
+window.addEventListener("online",()=>{flush().then(()=>sync())});
+let syncing=false;
+/* Send anything waiting, then pull the latest tasks and attempts. Returns true if something changed. */
+async function sync(){
+  if(!user||!isRemoteUser(user)||syncing)return false;
+  syncing=true;
+  try{
+    await flush();
+    const u=sget(K.users,{})[user],url=urlFor(u.classCode);
+    if(!url)return false;
+    const r=await api(url,{a:"progress",sid:user,h:u.h,code:u.classCode});
+    if(r.ok){
+      let ch=mergeAttempts(user,u.classCode,r.attempts);
+      if(r.class){const m=sget(K.rcls,{});if(JSON.stringify(m[u.classCode])!==JSON.stringify(r.class)){m[u.classCode]=r.class;sset(K.rcls,m);cls=findClass(u.classCode);ch=true}}
+      return ch;
+    }
+    if(r.error==="badauth"||r.error==="nouser"){
+      const keepUser=user;sset(K.sess,null);user=null;cls=null;
+      isNew=false;$("joinWrap").classList.remove("hide");$("joinCode").value=u.classCode;$("sid").value=keepUser;$("pin").value="";
+      $("loginErr").textContent="Please log in again (your teacher may have reset your PIN: then choose a new PIN). 請重新登入（若老師重設了密碼，請設定新密碼）。";
+      show("login");
+    }
+    return false;
+  }finally{syncing=false}
+}
+$("progGo").onclick=()=>{drawProgress();show("progress")};
+$("progBack").onclick=()=>renderHome();
+function drawProgress(){
+  const att=myAttempts().sort((a,b)=>a.at-b.at),b=$("progBody");
+  if(!att.length){b.innerHTML="<div class='card note'>No attempts yet. Do a task and your results will appear here. 還沒有練習紀錄。</div>";return}
+  const tasks=(cls&&cls.tasks)||[],ids=[...new Set(att.map(a=>a.task))];
+  b.innerHTML=ids.map(id=>{
+    const t=tasks.find(x=>x.id===id),l=att.filter(a=>a.task===id),f=l[0],z=l[l.length-1];
+    const trend=l.length>1?`<div class="note">Speed 速度: ${f.wpm} → ${z.wpm} wpm · Fillers 贅詞: ${f.fillers} → ${z.fillers}</div>`:"";
+    return `<div class="card"><h2>${esc(t?t.titleEn:id)} <span class="zh">${esc(t?t.titleZh:"")}</span></h2>${trend}
+     <table><tr><th>#</th><th>Date</th><th>WPM</th><th>Fill.</th><th>Time</th></tr>${l.map((a,i)=>`<tr><td>${i+1}</td><td>${new Date(a.at).toLocaleDateString()}</td><td>${a.wpm}</td><td>${a.fillers}</td><td>${fmt(a.sec)}</td></tr>`).join("")}</table></div>`;
+  }).join("");
 }
 $("freeGo").onclick=()=>startFree();
 
@@ -275,7 +432,7 @@ const targetSec=()=>task?(task.timing||120):+$("target").value;
 /* ================= Recording ================= */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let state="idle",recog=null,media=null,chunks=[],stream=null,tick=null,t0=0,elapsed=0,audioUrl=null;
-const VER="v3-debug";
+const VER="v4";
 function dbg(m){const d=$("dbg");if(d){d.textContent=(d.textContent+" | "+m).slice(-300)}}
 let finalText="",interim="",lastAt=0,pauses=0,wantStop=false,lastErr="",gotAudio=false;
 if(!SR){$("support").textContent="This browser can't make a transcript. Use Chrome (Android/laptop) or Safari (iPhone), or type your talk below. 此瀏覽器無法產生逐字稿，請改用 Chrome 或 Safari，或在下方輸入內容。";$("manual").classList.remove("hide")}
@@ -391,8 +548,11 @@ function analyze(text,sec){
   // save (scores + transcript only, never audio)
   let msg="";
   if(user&&!freeMode&&n>=10){
-    const a=sget(K.att,[]);a.push({sid:user,cls:cls&&cls.code,task:task.id,at:Date.now(),wpm,fillers:total,sec:Math.round(sec),words:n,pauses,rep,transcript:text});
-    sset(K.att,a);const c=a.filter(x=>x.sid===user&&x.task===task.id).length,need=task.minAttempts||2;
+    const a=sget(K.att,[]),rec={id:uid(),sid:user,cls:cls&&cls.code,task:task.id,at:Date.now(),wpm,fillers:total,sec:Math.round(sec),words:n,pauses,rep,transcript:text};a.push(rec);
+    sset(K.att,a);
+    if(isRemoteUser(user)){const q=queue();q.push({sid:user,code:cls.code,att:rec});sset(K.queue,q);
+      flush().then(()=>{const left=queue().some(x=>x.att.id===rec.id);$("savedMsg").textContent=$("savedMsg").textContent.replace(/ ?(✓ Sent|⏳ Waiting).*$/,"")+(left?" ⏳ Waiting for internet; will send later. 等待網路，稍後自動傳送。":" ✓ Sent to your teacher. 已傳給老師。")})}
+    const c=a.filter(x=>x.sid===user&&x.task===task.id).length,need=task.minAttempts||2;
     msg=c>=need?`✓ Saved. Attempts: ${c}/${need} — task complete! 已儲存，任務完成！`:`Saved. Attempts: ${c}/${need}. 已儲存。`;
   }else if(n<10)msg="Not saved (too short). 未儲存（太短）。";
   else msg="Free practice is not sent to your teacher. 自由練習不會傳給老師。";
@@ -400,25 +560,76 @@ function analyze(text,sec){
   $("results").classList.remove("hide");setTimeout(()=>$("results").scrollIntoView({behavior:"smooth"}),100);
 }
 
-/* ================= Teacher (Stage 1 stub) ================= */
+/* ================= Teacher ================= */
 $("tBack").onclick=()=>boot();
-$("tSample").onclick=()=>{$("tjson").value=JSON.stringify({code:"ESP101",teacher:"JON-2026",name:"ESP Electronics 電子英文",tasks:SAMPLE.tasks},null,1);$("tcode").value="JON-2026"};
-$("tImport").onclick=()=>{
-  const e=m=>{$("tErr").textContent=m};
+const tconn=()=>sget(K.teacher,{code:"",url:""});
+const tcall=async body=>{const t=tconn();if(!t.url||!t.code)return{ok:false,error:"bad",_msg:"Save your teacher code and web app address first (step 1). 請先完成步驟 1。"};return api(t.url,Object.assign({tc:t.code},body))};
+$("tConnect").onclick=async()=>{
+  const code=$("tcode").value.trim().toUpperCase(),url=$("turl").value.trim(),m=$("tConnMsg");
+  if(!code)return m.textContent="Enter your teacher code. 請輸入教師代碼。";
+  if(url&&!URL_OK.test(url))return m.textContent="That address should look like https://script.google.com/macros/s/…/exec (it must end with /exec). 網址應為 https://script.google.com/macros/s/…/exec（須以 /exec 結尾）。";
+  sset(K.teacher,{code,url});
+  if(!url){m.textContent="Saved (no Google Sheet connected: results stay on this device). 已儲存（未連接試算表）。";return}
+  m.className="note";m.textContent="Testing… 測試中…";
+  const r=await api(url,{a:"ping",tc:code});
+  if(r.ok){m.className="note ok";m.textContent="✓ Connected to your Sheet “"+(r.sheetName||"")+"”. 已連接試算表。";const l=$("tSheet");l.href=r.sheetUrl;l.classList.remove("hide")}
+  else{m.className="err";m.textContent=errMsg(r)}
+};
+$("tSample").onclick=()=>{$("tjson").value=JSON.stringify({code:"ESP101",name:"ESP Electronics 電子英文",tasks:SAMPLE.tasks},null,1)};
+$("tImport").onclick=async()=>{
+  const e=m=>{$("tErr").textContent=m},t=tconn();
   try{
-    const c=JSON.parse($("tjson").value),tc=$("tcode").value.trim().toUpperCase();
-    if(!tc)return e("Enter your teacher code.");
+    const c=JSON.parse($("tjson").value);
+    if(!t.code)return e("Save your teacher code first (step 1). 請先完成步驟 1。");
     if(!c.code||!Array.isArray(c.tasks))return e("JSON needs 'code' and 'tasks'.");
-    c.code=String(c.code).toUpperCase();c.teacher=tc;
-    const list=sget(K.classes,[]).filter(x=>x.code!==c.code);list.push(c);sset(K.classes,list);e("Saved. Class code: "+c.code);renderTeacher();
+    c.code=String(c.code).toUpperCase();c.teacher=t.code;
+    const keep={code:c.code,name:c.name||c.code,tasks:c.tasks};
+    if(t.url){
+      e("Saving to your Sheet… 儲存到試算表中…");
+      const r=await tcall({a:"saveClass",class:keep});
+      if(!r.ok)return e(errMsg(r));
+      setRemote(c.code,t.url);
+    }
+    const list=sget(K.classes,[]).filter(x=>x.code!==c.code);list.push(c);sset(K.classes,list);
+    e(t.url?"Saved to your Sheet. Send students the class link below. 已儲存，請把下方班級連結傳給學生。":"Saved on this device only (no Sheet connected). 只儲存在此裝置。");renderTeacher();
   }catch(x){e("Could not read the JSON: "+x.message)}
 };
+const joinLink=c=>{const u=urlFor(c.code);return u?location.origin+location.pathname+"#c="+encodeURIComponent(c.code)+"&u="+encodeURIComponent(u):""};
 function renderTeacher(){
+  const t=tconn();$("tcode").value=t.code||"";$("turl").value=t.url||"";$("tDebug").checked=!!sget(K.debug,false);
   const cl=sget(K.classes,[]);
-  $("tClasses").innerHTML=cl.length?cl.map(c=>`<div><b>${esc(c.code)}</b> — ${esc(c.name)} <span class="note">(teacher ${esc(c.teacher)}, ${c.tasks.length} tasks)</span></div>`).join(""):"<div class='note'>None yet. (Demo class code: DEMO)</div>";
-  const att=sget(K.att,[]);
-  $("tProg").innerHTML=att.length?"<table><tr><th>Student</th><th>Task</th><th>WPM</th><th>Fill.</th><th>Time</th></tr>"+att.slice(-40).reverse().map(a=>`<tr><td>${esc(a.sid)}</td><td>${esc(a.task)}</td><td>${a.wpm}</td><td>${a.fillers}</td><td>${fmt(a.sec)}</td></tr>`).join("")+"</table>":"<div class='note'>No attempts yet.</div>";
+  $("tClasses").innerHTML=cl.length?cl.map((c,i)=>`<div style="margin-bottom:10px"><b>${esc(c.code)}</b> — ${esc(c.name)} <span class="note">(${c.tasks.length} tasks)</span>
+    ${joinLink(c)?`<div class="row" style="margin-top:4px"><button class="btn" data-copy="${i}">📋 Copy student link 複製學生連結</button></div>`:"<div class='note'>Device only — no student link. 僅此裝置，無學生連結。</div>"}</div>`).join(""):"<div class='note'>None yet. (Demo class code: DEMO)</div>";
+  $("tClasses").querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{const l=joinLink(cl[+b.dataset.copy]);
+    try{await navigator.clipboard.writeText(l);b.textContent="✓ Copied 已複製"}catch(x){prompt("Copy this link 請複製此連結:",l)}});
+  $("tFilter").innerHTML="";
 }
+$("tDebug").onchange=()=>{sset(K.debug,$("tDebug").checked);applyDebug()};
+function applyDebug(){$("dbg").classList.toggle("hide",!sget(K.debug,false))}
+$("tLoad").onclick=async()=>{
+  const m=$("tResMsg");m.className="note";m.textContent="Loading… 載入中…";
+  const r=await tcall({a:"results"});
+  if(!r.ok){m.className="err";m.textContent=r._msg||errMsg(r);return}
+  m.textContent="";window._res=r;
+  const f=$("tFilter"),keep=f.value;
+  f.innerHTML='<option value="">All classes 全部班級</option>'+r.classes.map(c=>`<option value="${esc(c.code)}">${esc(c.code)}</option>`).join("");
+  f.value=keep;f.classList.remove('hide');f.onchange=drawResults;drawResults();
+};
+function drawResults(){
+  const r=window._res;if(!r)return;const cf=$("tFilter").value;
+  const rows=r.students.filter(s=>!cf||s.cls===cf).sort((a,b)=>a.sid<b.sid?-1:1);
+  if(!rows.length){$("tProg").innerHTML="<div class='note'>No students yet. 還沒有學生。</div>";return}
+  $("tProg").innerHTML="<table><tr><th>Student</th><th>Tasks done</th><th>Last</th><th>WPM</th><th>Fill.</th><th></th></tr>"+rows.map(s=>{
+    const cls_=r.classes.find(c=>c.code===s.cls),at=r.attempts.filter(a=>a.sid===s.sid).sort((a,b)=>b.at-a.at);
+    const tasks=(cls_&&cls_.tasks)||[],done=tasks.filter(t=>at.filter(a=>a.task===t.id).length>=(t.minAttempts||2)).length,last=at[0];
+    return `<tr><td>${esc(s.sid)}<div class="note">${esc(s.cls)}</div></td><td>${done}/${tasks.length} <span class="note">(${at.length} attempts)</span></td><td>${last?new Date(last.at).toLocaleDateString():"–"}</td><td>${last?last.wpm:""}</td><td>${last?last.fillers:""}</td>
+     <td><button class="btn link" data-reset="${esc(s.sid)}">${s.hasPin?"Reset PIN 重設":"PIN reset ✓"}</button></td></tr>`}).join("")+"</table>"+(r.sheetUrl?`<div class="note" style="margin-top:6px"><a href="${esc(r.sheetUrl)}" target="_blank" rel="noopener">Open full Sheet 開啟完整試算表</a></div>`:"");
+  $("tProg").querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Reset the PIN for "+b.dataset.reset+"? 重設此學生的密碼？"))return;
+    const x=await tcall({a:"resetPin",sid:b.dataset.reset});
+    if(x.ok){const s=r.students.find(q=>q.sid===b.dataset.reset);if(s)s.hasPin=false;drawResults()}else alert(errMsg(x))});
+}
+applyDebug();
 boot();
 })();
 </script>
