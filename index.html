@@ -112,6 +112,7 @@ audio{width:100%;margin-top:8px}
       <div class="live" id="live">Tap the microphone and start speaking. 點麥克風開始說話。</div>
     </div>
     <div class="note" id="support"></div>
+    <div class="note" id="dbg" style="font-family:monospace;word-break:break-all"></div>
   </div>
   <div class="card hide" id="manual">
     <div class="label">Type or paste your talk 輸入或貼上內容</div>
@@ -274,11 +275,14 @@ const targetSec=()=>task?(task.timing||120):+$("target").value;
 /* ================= Recording ================= */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let state="idle",recog=null,media=null,chunks=[],stream=null,tick=null,t0=0,elapsed=0,audioUrl=null;
+const VER="v3-debug";
+function dbg(m){const d=$("dbg");if(d){d.textContent=(d.textContent+" | "+m).slice(-300)}}
 let finalText="",interim="",lastAt=0,pauses=0,wantStop=false,lastErr="",gotAudio=false;
 if(!SR){$("support").textContent="This browser can't make a transcript. Use Chrome (Android/laptop) or Safari (iPhone), or type your talk below. 此瀏覽器無法產生逐字稿，請改用 Chrome 或 Safari，或在下方輸入內容。";$("manual").classList.remove("hide")}
 else $("support").textContent="Allow the microphone, and speak clearly in a quiet place. 請允許使用麥克風，並在安靜的地方清楚說話。";
 function updateTimer(){$("timer").textContent=fmt(elapsed);$("prog").style.width=Math.min(100,elapsed/targetSec()*100)+"%"}
 function resetRec(){
+  if(state!=="rec"&&$("dbg"))$("dbg").textContent="Version "+VER+(SR?" · speech recognition: yes":" · speech recognition: NO");
   if(state==="rec"){wantStop=true;try{recog&&recog.stop()}catch(_){}clearInterval(tick);try{media&&media.state!=="inactive"&&media.stop()}catch(_){}if(stream)stream.getTracks().forEach(t=>t.stop())}
   state="idle";elapsed=0;updateTimer();$("mic").classList.remove("on");$("mic").textContent="🎙️";
   $("live").textContent="Tap the microphone and start speaking. 點麥克風開始說話。";
@@ -295,7 +299,7 @@ async function start(){
   }
   if(SR){
     recog=new SR();recog.lang="en-US";recog.continuous=true;recog.interimResults=true;
-    recog.onresult=e=>{const now=performance.now();if(lastAt&&now-lastAt>2500)pauses++;lastAt=now;interim="";
+    recog.onresult=e=>{dbg("result");const now=performance.now();if(lastAt&&now-lastAt>2500)pauses++;lastAt=now;interim="";
       for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finalText+=r[0].transcript+" ";else interim+=r[0].transcript}
       $("live").textContent=(finalText+interim).slice(-160)};
     recog.onerror=e=>{const m={
@@ -304,12 +308,15 @@ async function start(){
       "audio-capture":"No microphone found, or another app/headset is using it. Turn off Bluetooth or close other apps, then try again. 找不到麥克風，或被其他應用程式/藍牙耳機占用。請關閉藍牙或其他應用程式後再試。",
       "network":"Speech recognition needs the internet. Check your connection and try again. 語音辨識需要網路，請檢查連線後再試。",
       "language-not-supported":"English speech recognition isn't available on this device. Type below. 此裝置不支援英語語音辨識，請在下方輸入。"}[e.error];
-      if(e.error==="no-speech"||e.error==="aborted")return;
-      lastErr=e.error;
+      if(e.error==="no-speech"||e.error==="aborted"){dbg(e.error);return}
+      dbg("error:"+e.error);lastErr=e.error;
       if(m){$("live").textContent=m;$("manual").classList.remove("hide");
         if(e.error!=="network"){wantStop=true;if(state==="rec")stop()}}};
-    recog.onaudiostart=()=>{gotAudio=true};
-    recog.onend=()=>{if(state==="rec"&&!wantStop){try{recog.start()}catch(_){}}};
+    recog.onstart=()=>dbg("start");
+    recog.onaudiostart=()=>{gotAudio=true;dbg("audio")};
+    recog.onspeechstart=()=>dbg("speech");
+    recog.onnomatch=()=>dbg("nomatch");
+    recog.onend=()=>{dbg("end");if(state==="rec"&&!wantStop){try{recog.start()}catch(err){dbg("restart-fail:"+err.name)}}};
     try{recog.start()}catch(_){}
   }
   state="rec";t0=performance.now();lastAt=0;
@@ -320,7 +327,7 @@ function stop(){
   if(state!=="rec")return;wantStop=true;state="done";clearInterval(tick);elapsed=(performance.now()-t0)/1000;updateTimer();
   $("mic").classList.remove("on");$("mic").textContent="🎙️";try{recog&&recog.stop()}catch(_){}
   const fin=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());
-    if(media&&chunks.length){if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(new Blob(chunks,{type:media.mimeType||"audio/webm"}));$("audio").src=audioUrl;$("audio").classList.remove("hide")}
+    if(media&&chunks.length){if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(new Blob(chunks,{type:media.mimeType||"audio/webm"}));$("audio").src=audioUrl;$("audio").onloadedmetadata=()=>{const a=$("audio");if(!isFinite(a.duration)||a.duration>elapsed*3+5){a.currentTime=1e7;a.ontimeupdate=()=>{a.ontimeupdate=null;a.currentTime=0}}};$("audio").classList.remove("hide")}
     const txt=(finalText+interim).trim();
     if(SR&&!txt){const keep=lastErr?$("live").textContent:"";
       $("live").textContent=keep||(gotAudio?"We could not hear any words. Speak louder and closer to the phone, then try again. 沒有聽到任何字，請靠近手機並大聲一點再試。":"Speech recognition did not start. Close other apps, turn off Bluetooth, check the microphone permission, then try again, or type below. 語音辨識沒有啟動。請關閉其他應用程式與藍牙、檢查麥克風權限後再試，或在下方輸入。");
