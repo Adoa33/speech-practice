@@ -274,7 +274,7 @@ const targetSec=()=>task?(task.timing||120):+$("target").value;
 /* ================= Recording ================= */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let state="idle",recog=null,media=null,chunks=[],stream=null,tick=null,t0=0,elapsed=0,audioUrl=null;
-let finalText="",interim="",lastAt=0,pauses=0,wantStop=false;
+let finalText="",interim="",lastAt=0,pauses=0,wantStop=false,lastErr="",gotAudio=false;
 if(!SR){$("support").textContent="This browser can't make a transcript. Use Chrome (Android/laptop) or Safari (iPhone), or type your talk below. 此瀏覽器無法產生逐字稿，請改用 Chrome 或 Safari，或在下方輸入內容。";$("manual").classList.remove("hide")}
 else $("support").textContent="Allow the microphone, and speak clearly in a quiet place. 請允許使用麥克風，並在安靜的地方清楚說話。";
 function updateTimer(){$("timer").textContent=fmt(elapsed);$("prog").style.width=Math.min(100,elapsed/targetSec()*100)+"%"}
@@ -286,16 +286,29 @@ function resetRec(){
 }
 $("mic").onclick=()=>state==="rec"?stop():start();
 async function start(){
-  resetRec();finalText="";interim="";pauses=0;chunks=[];wantStop=false;media=null;stream=null;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    if(window.MediaRecorder){media=new MediaRecorder(stream);media.ondataavailable=e=>e.data.size&&chunks.push(e.data);media.start()}}
-  catch(e){if(!SR){$("live").textContent="Microphone not available. Type your talk below. 無法使用麥克風，請在下方輸入。";$("manual").classList.remove("hide");return}}
+  resetRec();finalText="";interim="";pauses=0;chunks=[];wantStop=false;lastErr="";gotAudio=false;media=null;stream=null;
+  /* On Android Chrome, opening the mic ourselves (getUserMedia) blocks speech recognition, so only record audio when recognition is unavailable. */
+  if(!SR){
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(window.MediaRecorder){media=new MediaRecorder(stream);media.ondataavailable=e=>e.data.size&&chunks.push(e.data);media.start()}}
+    catch(e){$("live").textContent="Microphone not available. Type your talk below. 無法使用麥克風，請在下方輸入。";$("manual").classList.remove("hide");return}
+  }
   if(SR){
     recog=new SR();recog.lang="en-US";recog.continuous=true;recog.interimResults=true;
     recog.onresult=e=>{const now=performance.now();if(lastAt&&now-lastAt>2500)pauses++;lastAt=now;interim="";
       for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finalText+=r[0].transcript+" ";else interim+=r[0].transcript}
       $("live").textContent=(finalText+interim).slice(-160)};
-    recog.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){wantStop=true;$("live").textContent="Microphone blocked. Allow it in browser settings, or type below. 麥克風被封鎖，請到瀏覽器設定允許，或在下方輸入。";$("manual").classList.remove("hide")}};
+    recog.onerror=e=>{const m={
+      "not-allowed":"Microphone blocked. Allow it in the browser's site settings, then try again. 麥克風被封鎖，請到瀏覽器設定允許後再試。",
+      "service-not-allowed":"Speech recognition is blocked on this phone. Check Chrome's microphone permission, or type below. 此手機封鎖了語音辨識，請檢查 Chrome 麥克風權限，或在下方輸入。",
+      "audio-capture":"No microphone found, or another app/headset is using it. Turn off Bluetooth or close other apps, then try again. 找不到麥克風，或被其他應用程式/藍牙耳機占用。請關閉藍牙或其他應用程式後再試。",
+      "network":"Speech recognition needs the internet. Check your connection and try again. 語音辨識需要網路，請檢查連線後再試。",
+      "language-not-supported":"English speech recognition isn't available on this device. Type below. 此裝置不支援英語語音辨識，請在下方輸入。"}[e.error];
+      if(e.error==="no-speech"||e.error==="aborted")return;
+      lastErr=e.error;
+      if(m){$("live").textContent=m;$("manual").classList.remove("hide");
+        if(e.error!=="network"){wantStop=true;if(state==="rec")stop()}}};
+    recog.onaudiostart=()=>{gotAudio=true};
     recog.onend=()=>{if(state==="rec"&&!wantStop){try{recog.start()}catch(_){}}};
     try{recog.start()}catch(_){}
   }
@@ -308,6 +321,10 @@ function stop(){
   $("mic").classList.remove("on");$("mic").textContent="🎙️";try{recog&&recog.stop()}catch(_){}
   const fin=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());
     if(media&&chunks.length){if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(new Blob(chunks,{type:media.mimeType||"audio/webm"}));$("audio").src=audioUrl;$("audio").classList.remove("hide")}
+    const txt=(finalText+interim).trim();
+    if(SR&&!txt){const keep=lastErr?$("live").textContent:"";
+      $("live").textContent=keep||(gotAudio?"We could not hear any words. Speak louder and closer to the phone, then try again. 沒有聽到任何字，請靠近手機並大聲一點再試。":"Speech recognition did not start. Close other apps, turn off Bluetooth, check the microphone permission, then try again, or type below. 語音辨識沒有啟動。請關閉其他應用程式與藍牙、檢查麥克風權限後再試，或在下方輸入。");
+      $("manual").classList.remove("hide");return}
     $("live").textContent="Done! 完成！";analyze((finalText+interim).trim(),elapsed)};
   if(media&&media.state!=="inactive"){media.onstop=()=>setTimeout(fin,300);media.stop()}else setTimeout(fin,500);
 }
